@@ -2639,33 +2639,47 @@ $("moodMake").onclick = async () => {
 
     const appleById = new Map(apple.map(t => [String(t.id), t]));
     const localById = new Map(mine.map(t => [t.id, t]));
-    const takenApple = new Set(((await libraryPlaylists()) || []).map(p => (p.attributes?.name || "").trim().toLowerCase()));
-    const takenLocal = new Set(localPlaylists.map(p => p.name.trim().toLowerCase()));
-    const made = [], skipped = [];
+    const names = new Set(Object.values(MOOD_NAMES).map(n => n.toLowerCase()));
+
+    // The four playlists are replaced, not skipped: a run always reflects the favourites as they are now.
+    note.textContent = "Removing the old mood playlists…";
+    let removed = 0, stuck = 0;
+    for (const p of (await libraryPlaylists()) || []) {
+      if (!names.has(String(p.attributes?.name || "").trim().toLowerCase())) continue;
+      try { await amp("DELETE", `/v1/me/library/playlists/${p.id}`); removed++; }
+      catch { stuck++; }
+    }
+    const before = localPlaylists.length;
+    localPlaylists = localPlaylists.filter(p => !names.has(p.name.trim().toLowerCase()));
+    removed += before - localPlaylists.length;
+    if (before !== localPlaylists.length) saveLocalPlaylists();
+
+    const made = [];
     for (const [mood, list] of Object.entries(r.moods || {})) {
       if (!list.length) continue;
       const name = MOOD_NAMES[mood];
       const appleSongs = list.filter(x => !x.local).map(x => appleById.get(String(x.id))).filter(Boolean);
       const localSongs = list.filter(x => x.local).map(x => localById.get(x.id)).filter(Boolean);
-      // Each library is checked on its own, so a name taken in one doesn't block the other.
-      if (appleSongs.length && !takenApple.has(name.toLowerCase())) {
-        await createApplePlaylist(name, appleSongs);
+      if (appleSongs.length) {
+        await createApplePlaylist(name, appleSongs, "Mood playlist made by Orchard");
         made.push(`${name} (${appleSongs.length})`);
-      } else if (appleSongs.length) skipped.push(`${name} · Apple Music`);
-      if (localSongs.length && !takenLocal.has(name.toLowerCase())) {
+      }
+      if (localSongs.length) {
         const pl = newLocalPlaylist(name);
         pl.trackIds = localSongs.map(s => s.id);
+        pl.mood = mood;
         saveLocalPlaylists();
         made.push(`${name} · files (${localSongs.length})`);
-      } else if (localSongs.length) skipped.push(`${name} · files`);
+      }
     }
     const left = r.excluded ? ` ${r.excluded} Christmas song${r.excluded === 1 ? "" : "s"} left out.` : "";
+    const old = removed ? ` Replaced ${removed} old playlist${removed === 1 ? "" : "s"}.` : "";
+    const kept = stuck ? ` ${stuck} old playlist${stuck === 1 ? "" : "s"} couldn't be removed by Apple.` : "";
+    const src = `Favourite Songs ${favouriteReport.playlist}${favouriteReport.loved ? `, loved ${favouriteReport.loved}` : ""}${favouriteReport.ids ? `, per-song ${favouriteReport.ids}` : ""}`;
     note.textContent = made.length
-      ? `Made ${made.join(" · ")}.${left}${skipped.length ? ` Skipped ${skipped.join(", ")}: a playlist with that name is already there.` : ""}`
-      : skipped.length
-        ? `Nothing new: ${skipped.join(", ")} already exist.`
-        : "Nothing landed in a mood — add a few more favourites and try again.";
-    if (view === "library" && libraryFilter === "playlists") load();
+      ? `From ${tracks.length} favourites (${src}): ${made.join(" · ")}.${left}${old}${kept}`
+      : "Nothing landed in a mood — add a few more favourites and try again.";
+    if (view === "playlists" || (view === "library" && libraryFilter === "playlists")) load();
   } catch (e) {
     note.textContent = "Couldn't build them: " + String(e?.message || e).replace(/^.*Error: /, "");
   }

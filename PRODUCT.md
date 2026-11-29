@@ -40,7 +40,7 @@ large FLAC collection and an Apple Music subscription, and they do not want two 
   removing is applied to the playlist immediately, so closing the reviewer keeps whatever was decided.
 - Mood playlists sort every favourite into Sad, Happy, Angry or Hyper from Last.fm artist tags (Apple exposes
   no audio features): the clearest fits first, the rest by their strongest mood, and songs with no signal
-  spread evenly. Christmas songs are left out. Each library gets its own playlist.
+  spread evenly. Christmas songs are left out, and each run replaces the four playlists rather than adding to them.
 - Orchard is unofficial and not affiliated with Apple.
 - Importing a Spotify playlist matches each track on Apple Music and writes a new playlist to the user's Apple
   Music library. With no credentials it reads Spotify's public embed page (first 50 tracks); a client id and

@@ -43,8 +43,8 @@ playlists are rebuilt once at the end, because Apple's API doesn't let an app re
 **Mood playlists** (Settings) sorts your favourites into **Sad**, **Happy**, **Angry** and **Hyper** using
 the Last.fm tags of the artists you have favourited (Apple's star and the older loved rating are both read), and makes the four playlists — Apple Music ones for Apple
 songs, local ones for your files. Every favourite is filed: the clearest fits first, then the rest by their
-strongest mood (and songs with no tags at all are spread evenly). Christmas songs are left out, and a name that
-already exists is skipped.
+strongest mood (and songs with no tags at all are spread evenly). Christmas songs are left out. Each run
+**replaces** the four playlists, so they always reflect the favourites as they are now.
 
 **Import from Spotify** (Settings) takes a public Spotify playlist link, finds each track on Apple Music and
 creates a playlist with the same name; anything it could not find is listed. Without credentials it reads
