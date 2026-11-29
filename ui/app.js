@@ -851,10 +851,42 @@ const LIBRARY = {
 const libraryList = id => paged(LIBRARY[id].path, LIBRARY[id].params, id === "songs" ? 3000 : 1000);
 
 // Apple has no "list my favourites" call, so the library is checked in batches of fifty.
-// Apple has two separate things: the old loved/disliked rating, and the newer "favourite" (the star), which
-// lives behind /v1/me/favorites. There is no documented call that lists favourites, so this asks about the
-// library's songs in batches and keeps the ones Apple says are favourited. Songs with no catalogue id
-// (uploads) can't be asked about and fall back to the rating.
+// Where the favourites came from last time, so an empty result can say what was tried.
+const favouriteReport = { loved: 0, playlist: 0, ids: 0, playlists: 0 };
+
+// On iPhone the star fills Apple's own "Favourite Songs" playlist in the library (Library -> Playlists).
+// Apple gives it no tag and no id, and the name is localised, so it is found by name or description; "mix"
+// is excluded because the weekly Favorites Mix is a different thing.
+async function favouritePlaylistSongs() {
+  const lists = [];
+  let path = "/v1/me/library/playlists?limit=100";
+  for (let page = 0; page < 5 && path; page++) {
+    const r = await amp("GET", path);
+    lists.push(...(r?.data || []));
+    path = r?.next ? String(r.next).replace(/^https:\/\/api\.music\.apple\.com/, "") : "";
+  }
+  favouriteReport.playlists = lists.length;
+  const found = lists.filter(p => {
+    const a = p.attributes || {};
+    const name = String(a.name || "").trim();
+    const desc = String(a.description?.standard || a.description || "");
+    if (/\bmix\b/i.test(name)) return false;
+    return /^favou?rites?( songs?)?$/i.test(name) || /favou?rite songs/i.test(name) ||
+      /(your )?favou?rite songs/i.test(desc);
+  });
+  const out = new Map();
+  for (const p of found.slice(0, 2)) {
+    try {
+      for (const t of await paged(`/v1/me/library/playlists/${p.id}/tracks`, { limit: 100 }, 3000)) {
+        if (t.kind === "song") out.set(t.id, t);
+      }
+    } catch {}
+  }
+  return [...out.values()];
+}
+
+// Apple also has the newer "favourite" behind /v1/me/favorites, with no listing call, so the library's songs
+// are asked about in batches. Songs with no catalogue id (uploads) can't be asked about.
 async function favouriteSongs(all) {
   const byCatalog = new Map(), byLibrary = new Map();
   for (const s of all) {
@@ -892,8 +924,16 @@ async function favourites(kind) {
   }
   const loved = all.filter(x => on.has(x.id));
   if (kind !== "songs") return loved;
+
   let starred = [];
-  try { starred = await favouriteSongs(all); } catch {}
+  try { starred = await favouritePlaylistSongs(); } catch {}
+  favouriteReport.playlist = starred.length;
+  if (!starred.length) {
+    try { starred = await favouriteSongs(all); } catch {}
+    favouriteReport.ids = starred.length;
+  } else favouriteReport.ids = 0;
+  favouriteReport.loved = loved.length;
+
   const seen = new Set(loved.map(x => x.id));
   return [...loved, ...starred.filter(x => !seen.has(x.id))];
 }
@@ -2550,7 +2590,9 @@ $("moodMake").onclick = async () => {
       ...apple.map(t => ({ id: String(t.id), title: t.title || "", artist: t.artist || "", local: false })),
       ...mine.map(t => ({ id: t.id, title: t.title || "", artist: t.artist || "", local: true })),
     ];
-    if (!tracks.length) throw new Error("no favourites found — Apple's star and the old loved rating are both checked, and only songs in your library can be read");
+    if (!tracks.length) {
+      throw new Error(`no favourites found (scanned ${favouriteReport.playlists} playlists: Favourite Songs ${favouriteReport.playlist}, loved rating ${favouriteReport.loved}, per-song lookup ${favouriteReport.ids})`);
+    }
     note.textContent = `Sorting ${tracks.length} favourites by their artists' tags…`;
     const r = await glass.moodPlaylists({ tracks, limit: 100 });
     if (r?.error) throw new Error(r.error);
