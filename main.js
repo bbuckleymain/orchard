@@ -483,10 +483,14 @@ ipcMain.handle("mood-playlists", async (_e, query) => {
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
+  const sorted = moodSort.classify(tracks, t => tags.get(String(t.artist).trim()) || [], {
+    limit: +query?.limit > 0 ? Math.min(+query.limit, 500) : Infinity,   // 0 or missing: no cap
+    excludeChristmas: query?.excludeChristmas !== false,
+  });
+  const { excluded, ...moods } = sorted;
   return {
-    moods: moodSort.classify(tracks, t => tags.get(String(t.artist).trim()) || [], {
-      limit: Math.min(100, Math.max(1, Math.floor(+query?.limit) || 100)),
-    }),
+    moods,
+    excluded,
     total: tracks.length,
     tagged: [...tags.values()].filter(t => t.length).length,
   };

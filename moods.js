@@ -19,6 +19,23 @@ const GENRE = {
 
 const MOODS = Object.keys(CORE);
 const lower = s => String(s || "").toLowerCase();
+
+// Christmas songs are left out of every mood. Tags catch them first; the title and album cover the rest.
+const CHRISTMAS_TAG = /christmas|xmas|no[eë]l|navidad|festive/i;
+const CHRISTMAS_TEXT = /\b(christmas|xmas|no[eë]l|navidad|santa|jingle bells|sleigh ride|reindeer|snowman|winter wonderland|silent night|holy night|feliz navidad|merry christmas|little drummer boy|deck the halls|frosty the snowman|nutcracker|mistletoe|gingerbread)\b/i;
+
+function isChristmas(track, tags = []) {
+  if ((tags || []).some(t => CHRISTMAS_TAG.test(String(t)))) return true;
+  return CHRISTMAS_TEXT.test(`${track?.title || ""} ${track?.album || ""}`);
+}
+
+// A stable spread for songs with no signal at all, so "everything gets a home" doesn't pile them all in one
+// mood. The same song always lands in the same place.
+function spread(key) {
+  let h = 0;
+  for (const ch of String(key || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return MOODS[h % MOODS.length];
+}
 const wordHit = (text, word) => new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(text);
 
 function tagScore(tag, mood) {
@@ -48,22 +65,28 @@ function classifyOne(track, tags = []) {
 // `tagsFor` returns an artist's tags, so callers can cache them per artist instead of per track. Each mood
 // takes its clearest songs first and stops at `limit`; if it is short, the next-best songs for that mood fill
 // it up (still only ones that scored something there), so a playlist reaches the target when the taste allows.
-function classify(tracks, tagsFor, { limit = 100 } = {}) {
-  const rows = (tracks || []).map(t => ({ t, ...classifyOne(t, tagsFor ? tagsFor(t) : []) }));
-  const out = { sad: [], happy: [], angry: [], hyper: [] };
-  for (const r of rows) if (r.mood) out[r.mood].push(r);
-  for (const mood of MOODS) {
-    const picked = out[mood].sort((a, b) => b.score - a.score).map(r => r.t);
-    if (picked.length < limit) {
-      const extra = rows
-        .filter(r => !picked.includes(r.t) && (r.scores?.[mood] || 0) > 0)
-        .sort((a, b) => (b.scores[mood] || 0) - (a.scores[mood] || 0))
-        .map(r => r.t);
-      picked.push(...extra.slice(0, limit - picked.length));
-    }
-    out[mood] = picked.slice(0, limit);
+// Every favourite goes into a mood: the clear fits by score, the borderline ones by their best score, and the
+// ones with no signal at all spread evenly (by a hash of their id). Christmas songs are counted and left out.
+function classify(tracks, tagsFor, { limit = Infinity, excludeChristmas = true } = {}) {
+  const rows = [];
+  let excluded = 0;
+  for (const t of tracks || []) {
+    const tags = tagsFor ? tagsFor(t) : [];
+    if (excludeChristmas && isChristmas(t, tags)) { excluded++; continue; }
+    rows.push({ t, ...classifyOne(t, tags) });
   }
+  const out = { sad: [], happy: [], angry: [], hyper: [] };
+  for (const r of rows) {
+    const ranked = MOODS.map(m => [m, r.scores?.[m] || 0]).sort((a, b) => b[1] - a[1]);
+    const mood = r.mood || (ranked[0][1] > 0 ? ranked[0][0] : spread(r.t?.id ?? r.t?.title));
+    out[mood].push(r);
+  }
+  for (const mood of MOODS) {
+    out[mood] = out[mood].sort((a, b) => b.score - a.score).map(r => r.t);
+    if (Number.isFinite(limit)) out[mood] = out[mood].slice(0, limit);
+  }
+  out.excluded = excluded;
   return out;
 }
 
-module.exports = { classify, classifyOne, MOODS, tagScore };
+module.exports = { classify, classifyOne, isChristmas, MOODS, tagScore };

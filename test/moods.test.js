@@ -25,13 +25,41 @@ test("a title can carry a mood on its own", () => {
   assert.equal(classifyOne(track("Party Time"), []).mood, "hyper");
 });
 
-test("a song that is a bit of everything is left out", () => {
+test("a song that is a bit of everything has no clear mood", () => {
   assert.equal(classifyOne(track("Untitled"), ["rock", "pop", "alternative"]).mood, "");
 });
 
-test("each mood stops at 100 and keeps the clearest songs", () => {
+test("every song is filed, even with no signal at all", () => {
+  const out = classify([track("Untitled"), track("Also Untitled")], () => []);
+  const total = ["sad", "happy", "angry", "hyper"].reduce((n, m) => n + out[m].length, 0);
+  assert.equal(total, 2);
+  assert.equal(out.excluded, 0);
+});
+
+test("Christmas songs are counted and left out", () => {
+  const out = classify([
+    track("All I Want for Christmas Is You", "A"),
+    track("Winter Wonderland", "B"),
+    track("Psycho", "C"),
+  ], t => (t.artist === "C" ? ["metal", "aggressive"] : ["pop"]));
+  assert.equal(out.excluded, 2);
+  assert.deepEqual(out.angry.map(t => t.title), ["Psycho"]);
+});
+
+test("a Christmas tag excludes a song whose title says nothing", () => {
+  const out = classify([track("Wonderful Time", "A")], () => ["christmas", "pop"]);
+  assert.equal(out.excluded, 1);
+});
+
+test("no limit by default, and a limit still applies when asked for", () => {
   const many = Array.from({ length: 140 }, (_, i) => track(`Song ${i}`, "Metal"));
-  const out = classify(many, () => ["metal", "aggressive"]);
+  assert.equal(classify(many, () => ["metal", "aggressive"]).angry.length, 140);
+  assert.equal(classify(many, () => ["metal", "aggressive"], { limit: 10 }).angry.length, 10);
+});
+
+test("a limit keeps the clearest songs", () => {
+  const many = Array.from({ length: 140 }, (_, i) => track(`Song ${i}`, "Metal"));
+  const out = classify(many, () => ["metal", "aggressive"], { limit: 100 });
   assert.equal(out.angry.length, 100);
   assert.equal(out.sad.length, 0);
 });
@@ -61,6 +89,8 @@ test("classify groups tracks and keeps every mood present", () => {
   assert.deepEqual(MOODS, ["sad", "happy", "angry", "hyper"]);
   assert.deepEqual(out.sad.map(t => t.artist), ["B"]);
   assert.deepEqual(out.happy.map(t => t.artist), ["D"]);
-  assert.deepEqual(out.angry.map(t => t.artist), ["A"]);
+  assert.ok(out.angry.some(t => t.artist === "A"));
   assert.deepEqual(out.hyper.map(t => t.artist), ["C"]);
+  // "E" only had the word "rock", so it still lands somewhere; nothing is dropped.
+  assert.equal(MOODS.reduce((n, m) => n + out[m].length, 0), 5);
 });

@@ -2627,14 +2627,14 @@ $("moodMake").onclick = async () => {
     const apple = music?.isAuthorized ? await favourites("songs") : [];
     const mine = local.tracks.filter(t => localFavs.has(t.id));
     const tracks = [
-      ...apple.map(t => ({ id: String(t.id), title: t.title || "", artist: t.artist || "", local: false })),
-      ...mine.map(t => ({ id: t.id, title: t.title || "", artist: t.artist || "", local: true })),
+      ...apple.map(t => ({ id: String(t.id), title: t.title || "", artist: t.artist || "", album: t.album || "", local: false })),
+      ...mine.map(t => ({ id: t.id, title: t.title || "", artist: t.artist || "", album: t.album || "", local: true })),
     ];
     if (!tracks.length) {
       throw new Error(`no favourites found (scanned ${favouriteReport.playlists} playlists: Favourite Songs ${favouriteReport.playlist}, loved rating ${favouriteReport.loved}, per-song lookup ${favouriteReport.ids})`);
     }
     note.textContent = `Sorting ${tracks.length} favourites by their artists' tags…`;
-    const r = await glass.moodPlaylists({ tracks, limit: 100 });
+    const r = await glass.moodPlaylists({ tracks, limit: 0, excludeChristmas: true });
     if (r?.error) throw new Error(r.error);
 
     const appleById = new Map(apple.map(t => [String(t.id), t]));
@@ -2659,8 +2659,9 @@ $("moodMake").onclick = async () => {
         made.push(`${name} · files (${localSongs.length})`);
       } else if (localSongs.length) skipped.push(`${name} · files`);
     }
+    const left = r.excluded ? ` ${r.excluded} Christmas song${r.excluded === 1 ? "" : "s"} left out.` : "";
     note.textContent = made.length
-      ? `Made ${made.join(" · ")}.${skipped.length ? ` Skipped ${skipped.join(", ")}: a playlist with that name is already there.` : ""}`
+      ? `Made ${made.join(" · ")}.${left}${skipped.length ? ` Skipped ${skipped.join(", ")}: a playlist with that name is already there.` : ""}`
       : skipped.length
         ? `Nothing new: ${skipped.join(", ")} already exist.`
         : "Nothing landed in a mood — add a few more favourites and try again.";
