@@ -45,12 +45,23 @@ function classifyOne(track, tags = []) {
   return top >= 2.5 && top - second >= 0.5 ? { mood: best, score: top, scores } : { mood: "", score: top, scores };
 }
 
-// `tagsFor` returns an artist's tags, so callers can cache them per artist instead of per track.
-function classify(tracks, tagsFor) {
+// `tagsFor` returns an artist's tags, so callers can cache them per artist instead of per track. Each mood
+// takes its clearest songs first and stops at `limit`; if it is short, the next-best songs for that mood fill
+// it up (still only ones that scored something there), so a playlist reaches the target when the taste allows.
+function classify(tracks, tagsFor, { limit = 100 } = {}) {
+  const rows = (tracks || []).map(t => ({ t, ...classifyOne(t, tagsFor ? tagsFor(t) : []) }));
   const out = { sad: [], happy: [], angry: [], hyper: [] };
-  for (const t of tracks || []) {
-    const { mood } = classifyOne(t, tagsFor ? tagsFor(t) : []);
-    if (mood) out[mood].push(t);
+  for (const r of rows) if (r.mood) out[r.mood].push(r);
+  for (const mood of MOODS) {
+    const picked = out[mood].sort((a, b) => b.score - a.score).map(r => r.t);
+    if (picked.length < limit) {
+      const extra = rows
+        .filter(r => !picked.includes(r.t) && (r.scores?.[mood] || 0) > 0)
+        .sort((a, b) => (b.scores[mood] || 0) - (a.scores[mood] || 0))
+        .map(r => r.t);
+      picked.push(...extra.slice(0, limit - picked.length));
+    }
+    out[mood] = picked.slice(0, limit);
   }
   return out;
 }

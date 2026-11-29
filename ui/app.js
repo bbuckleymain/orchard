@@ -2552,7 +2552,7 @@ $("moodMake").onclick = async () => {
     ];
     if (!tracks.length) throw new Error("no favourites found — Apple's star and the old loved rating are both checked, and only songs in your library can be read");
     note.textContent = `Sorting ${tracks.length} favourites by their artists' tags…`;
-    const r = await glass.moodPlaylists({ tracks });
+    const r = await glass.moodPlaylists({ tracks, limit: 100 });
     if (r?.error) throw new Error(r.error);
 
     const appleById = new Map(apple.map(t => [String(t.id), t]));

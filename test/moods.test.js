@@ -29,6 +29,25 @@ test("a song that is a bit of everything is left out", () => {
   assert.equal(classifyOne(track("Untitled"), ["rock", "pop", "alternative"]).mood, "");
 });
 
+test("each mood stops at 100 and keeps the clearest songs", () => {
+  const many = Array.from({ length: 140 }, (_, i) => track(`Song ${i}`, "Metal"));
+  const out = classify(many, () => ["metal", "aggressive"]);
+  assert.equal(out.angry.length, 100);
+  assert.equal(out.sad.length, 0);
+});
+
+test("a short mood fills up from the next-best songs for it, never from zero-scoring ones", () => {
+  const tracks = [
+    track("One", "A"),      // clearly sad
+    track("Two", "B"),      // mildly sad (one genre tag)
+    track("Three", "C"),    // nothing to do with sad
+  ];
+  const tags = { A: ["emo", "sad"], B: ["emo"], C: ["dance", "party"] };
+  const out = classify(tracks, t => tags[t.artist], { limit: 5 });
+  assert.deepEqual(out.sad.map(t => t.title), ["One", "Two"]);
+  assert.ok(!out.sad.some(t => t.title === "Three"));
+});
+
 test("classify groups tracks and keeps every mood present", () => {
   const tags = {
     A: ["metal", "aggressive"],

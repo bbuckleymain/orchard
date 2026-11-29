@@ -484,7 +484,9 @@ ipcMain.handle("mood-playlists", async (_e, query) => {
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
   return {
-    moods: moodSort.classify(tracks, t => tags.get(String(t.artist).trim()) || []),
+    moods: moodSort.classify(tracks, t => tags.get(String(t.artist).trim()) || [], {
+      limit: Math.min(100, Math.max(1, Math.floor(+query?.limit) || 100)),
+    }),
     total: tracks.length,
     tagged: [...tags.values()].filter(t => t.length).length,
   };
