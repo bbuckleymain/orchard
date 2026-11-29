@@ -40,6 +40,11 @@ the title. **←** removes it from the playlist, **→** keeps it, **Space** pau
 through you are and the end screen counts what you kept and removed. Local playlists change as you go; Apple
 playlists are rebuilt once at the end, because Apple's API doesn't let an app remove a track from one.
 
+**Mood playlists** (Settings) sorts your favourites into **Sad**, **Happy**, **Angry** and **Hyper** using
+the Last.fm tags of the artists you have favourited, and makes the four playlists — Apple Music ones for Apple
+songs, local ones for your files. Songs that don't clearly fit are left out rather than filed wrongly, and a
+name that already exists is skipped.
+
 **Import from Spotify** (Settings) takes a public Spotify playlist link, finds each track on Apple Music and
 creates a playlist with the same name; anything it could not find is listed. Without credentials it reads
 Spotify's public embed page, which stops at 50 tracks; saving your own Spotify **client id and secret** (from

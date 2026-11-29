@@ -12,6 +12,7 @@ const mpris = require("./mpris");
 const lastfm = require("./lastfm");
 const recommendations = require("./recommendations");
 const spotify = require("./spotify");
+const moodSort = require("./moods");
 const { LocalLibrary, isMedia, writeFlacLyrics } = require("./local-library");
 
 // On Linux Orchard publishes its own MPRIS player (see mpris.js), so Chromium's anonymous one is turned off:
@@ -461,6 +462,32 @@ ipcMain.handle("lastfm-suggested", async (_e, query) => {
   } catch (e) {
     return { error: e?.message || String(e) };
   }
+});
+// Favourites sorted into Sad / Happy / Angry / Hyper. The renderer sends its favourite tracks; the tags come
+// from Last.fm here (a few artists at a time), and moods.classify does the rest without touching the network.
+ipcMain.handle("mood-playlists", async (_e, query) => {
+  const key = loadSecret("lastfm");
+  if (!key) return { error: "A Last.fm API key is needed to read the tags that decide the mood." };
+  const tracks = Array.isArray(query?.tracks)
+    ? query.tracks.filter(t => t && t.id && String(t.artist || "").trim())
+    : [];
+  if (!tracks.length) return { error: "There are no favourites to sort yet." };
+  const artists = [...new Set(tracks.map(t => String(t.artist).trim()))];
+  const tags = new Map();
+  let next = 0;
+  const worker = async () => {
+    while (next < artists.length) {
+      const name = artists[next++];
+      try { tags.set(name, await recommendations.artistTags(name, { key })); }
+      catch { tags.set(name, []); }
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  return {
+    moods: moodSort.classify(tracks, t => tags.get(String(t.artist).trim()) || []),
+    total: tracks.length,
+    tagged: [...tags.values()].filter(t => t.length).length,
+  };
 });
 ipcMain.handle("sign-in", () => signIn());
 ipcMain.handle("sign-out", () => signOut());

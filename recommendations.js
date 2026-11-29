@@ -148,6 +148,15 @@ function albumFromHref(href) {
   return { title: cleanName(title.replace(/\+/g, " ")), artist: cleanName(artist.replace(/\+/g, " ")) };
 }
 
+// An artist's most-used tags, best first. The mood sorter reads these ("melancholy", "aggressive", "party").
+async function artistTags(name, { key, limit = 12, fetchFn } = {}) {
+  const j = await call("artist.gettoptags", { artist: name, autocorrect: "1" }, { key, fetchFn });
+  return (j.toptags?.tag || [])
+    .slice(0, limit)
+    .map(t => String(t.name || "").toLowerCase().trim())
+    .filter(Boolean);
+}
+
 // What to suggest. Last.fm's own recommendations when the account is connected; otherwise the artists around
 // the ones you play (the same relation its Suggested page shows), topped up from your genre charts when the
 // neighbourhood is thin. `known` is the artists already in your Apple Music library, which are not suggested.
@@ -348,7 +357,7 @@ async function buildSuggestedTracks({ albums = [], artists = [], token, storefro
 module.exports = {
   norm,
   topArtists, topTags, artistsByTags, similarArtists, albumsByArtists, recommendArtists,
-  sign, authGetToken, authGetSession, recommendedArtists, checkKey,
+  sign, authGetToken, authGetSession, recommendedArtists, checkKey, artistTags,
   artistFromHref, albumFromHref,
   matchAlbums, matchArtists, matchSongs, albumTracks, artistTopTracks, buildSuggestedTracks,
 };

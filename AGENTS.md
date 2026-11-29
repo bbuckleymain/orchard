@@ -33,6 +33,8 @@ step — CommonJS everywhere.
   folder doesn't freeze the window; `get()` is lean (albums/artists without their `tracks` arrays, which the
   renderer rebuilds from `local.tracks`) and the bulk lyrics job coalesces its writes through `saveLater()`. Library data lives in Electron `userData` (`local-library.json`, `local-cache.json`,
   `local-lyrics.json`, `artist-photos.json`, `covers/`), not in the repo.
+- `moods.js` is pure Node: it scores a track from its artist's Last.fm tags (core mood words weigh more than
+  genre words) plus a title hint, and only classifies when one mood is clearly ahead.
 - `spotify.js` is pure Node: it turns a playlist link into an id and reads either the public embed page's
   `__NEXT_DATA__` (no credentials, first 50 tracks) or the Web API with the user's client id/secret (whole
   playlist, client-credentials token, 100 a page). Apple matching happens in

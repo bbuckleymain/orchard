@@ -2473,8 +2473,7 @@ $("spotifyKeySave").onclick = async () => {
 };
 showSpotifyCreds();
 
-$("spotifyImport").onclick = async () => {
-  const b = $("spotifyImport"), note = $("spotifyStatus");
+$("spotifyImport").onclick = async () => {  const b = $("spotifyImport"), note = $("spotifyStatus");
   if (!music?.isAuthorized) { note.textContent = "Sign in to Apple Music first (Account)."; return; }
   const url = $("spotifyUrl").value.trim();
   if (!url) { note.textContent = "Paste a Spotify playlist link first."; return; }
@@ -2495,6 +2494,62 @@ $("spotifyImport").onclick = async () => {
     if (view === "library" && libraryFilter === "playlists") load();
   } catch (e) {
     note.textContent = "Couldn't import: " + String(e?.message || e).replace(/^.*Error: /, "");
+  }
+  b.disabled = false;
+};
+
+// ---- mood playlists -------------------------------------------------------------------------------
+// Favourites, sorted by the Last.fm tags of their artists into Sad / Happy / Angry / Hyper. Apple songs go
+// into Apple Music playlists, local files into local ones; a name that is already taken is skipped.
+const MOOD_NAMES = { sad: "Sad", happy: "Happy", angry: "Angry", hyper: "Hyper" };
+
+$("moodMake").onclick = async () => {
+  const b = $("moodMake"), note = $("moodStatus");
+  b.disabled = true;
+  note.textContent = "Reading your favourites…";
+  try {
+    await loadLocal();
+    const apple = music?.isAuthorized ? await favourites("songs") : [];
+    const mine = local.tracks.filter(t => localFavs.has(t.id));
+    const tracks = [
+      ...apple.map(t => ({ id: String(t.id), title: t.title || "", artist: t.artist || "", local: false })),
+      ...mine.map(t => ({ id: t.id, title: t.title || "", artist: t.artist || "", local: true })),
+    ];
+    if (!tracks.length) throw new Error("there are no favourites yet");
+    note.textContent = `Sorting ${tracks.length} favourites by their artists' tags…`;
+    const r = await glass.moodPlaylists({ tracks });
+    if (r?.error) throw new Error(r.error);
+
+    const appleById = new Map(apple.map(t => [String(t.id), t]));
+    const localById = new Map(mine.map(t => [t.id, t]));
+    const takenApple = new Set(((await libraryPlaylists()) || []).map(p => (p.attributes?.name || "").trim().toLowerCase()));
+    const takenLocal = new Set(localPlaylists.map(p => p.name.trim().toLowerCase()));
+    const made = [], skipped = [];
+    for (const [mood, list] of Object.entries(r.moods || {})) {
+      if (!list.length) continue;
+      const name = MOOD_NAMES[mood];
+      const appleSongs = list.filter(x => !x.local).map(x => appleById.get(String(x.id))).filter(Boolean);
+      const localSongs = list.filter(x => x.local).map(x => localById.get(x.id)).filter(Boolean);
+      // Each library is checked on its own, so a name taken in one doesn't block the other.
+      if (appleSongs.length && !takenApple.has(name.toLowerCase())) {
+        await createApplePlaylist(name, appleSongs);
+        made.push(`${name} (${appleSongs.length})`);
+      } else if (appleSongs.length) skipped.push(`${name} · Apple Music`);
+      if (localSongs.length && !takenLocal.has(name.toLowerCase())) {
+        const pl = newLocalPlaylist(name);
+        pl.trackIds = localSongs.map(s => s.id);
+        saveLocalPlaylists();
+        made.push(`${name} · files (${localSongs.length})`);
+      } else if (localSongs.length) skipped.push(`${name} · files`);
+    }
+    note.textContent = made.length
+      ? `Made ${made.join(" · ")}.${skipped.length ? ` Skipped ${skipped.join(", ")}: a playlist with that name is already there.` : ""}`
+      : skipped.length
+        ? `Nothing new: ${skipped.join(", ")} already exist.`
+        : "Nothing landed in a mood — add a few more favourites and try again.";
+    if (view === "library" && libraryFilter === "playlists") load();
+  } catch (e) {
+    note.textContent = "Couldn't build them: " + String(e?.message || e).replace(/^.*Error: /, "");
   }
   b.disabled = false;
 };

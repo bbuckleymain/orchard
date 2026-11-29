@@ -34,6 +34,7 @@
       "local-library.js",
       "recommendations.js",
       "spotify.js",
+      "moods.js",
       "mpris.js",
       "musixmatch.js",
       "package.json",

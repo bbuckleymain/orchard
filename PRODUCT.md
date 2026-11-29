@@ -36,6 +36,8 @@ large FLAC collection and an Apple Music subscription, and they do not want two 
 - The Playlist Reviewer walks a playlist one song at a time, playing each as it appears, with keep and remove
   as the only decisions;
   removing is applied to the playlist immediately, so closing the reviewer keeps whatever was decided.
+- Mood playlists sort favourites into Sad, Happy, Angry and Hyper from Last.fm artist tags (Apple exposes no
+  audio features), leaving out songs that don't clearly fit; each library gets its own playlist.
 - Orchard is unofficial and not affiliated with Apple.
 - Importing a Spotify playlist matches each track on Apple Music and writes a new playlist to the user's Apple
   Music library. With no credentials it reads Spotify's public embed page (first 50 tracks); a client id and
