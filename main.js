@@ -495,6 +495,28 @@ ipcMain.handle("mood-playlists", async (_e, query) => {
     tagged: [...tags.values()].filter(t => t.length).length,
   };
 });
+// Songs like the ones in a playlist: similar artists from Last.fm, matched on Apple Music, then their top
+// songs. The playlist's own songs are excluded so nothing is suggested twice.
+ipcMain.handle("playlist-suggestions", async (_e, query) => {
+  const key = loadSecret("lastfm");
+  if (!key) return { error: "A Last.fm API key is needed to find similar artists." };
+  const artists = (Array.isArray(query?.artists) ? query.artists : [])
+    .map(a => String(a || "").trim()).filter(Boolean).slice(0, 10);
+  if (!artists.length) return { tracks: [] };
+  const exclude = new Set((Array.isArray(query?.exclude) ? query.exclude : []).map(String));
+  try {
+    const seeds = artists.map(name => ({ name }));
+    const near = await recommendations.similarArtists({ seeds, key, perSeed: 4, limit: 6, exclude: artists });
+    if (!near.length) return { tracks: [] };
+    const tok = await token();
+    const storefront = (loadAccount()?.storefront || "us").toLowerCase();
+    const matched = await recommendations.matchArtists(near, { token: tok, storefront });
+    const tracks = await recommendations.buildSuggestedTracks({ albums: [], artists: matched, token: tok, storefront, maxTracks: 40 });
+    return { tracks: tracks.filter(t => !exclude.has(String(t.id)) && !exclude.has(String(t.attributes?.playParams?.catalogId || ""))) };
+  } catch (e) {
+    return { error: e?.message || String(e) };
+  }
+});
 ipcMain.handle("sign-in", () => signIn());
 ipcMain.handle("sign-out", () => signOut());
 

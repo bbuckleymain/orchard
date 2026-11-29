@@ -373,6 +373,8 @@ body.sidebar-collapsed .account-chip { justify-content: center; }
 .track-row:last-child { border-bottom: 0; }
 .track-row:hover { background: var(--hover); }
 .track-row.on { background: linear-gradient(90deg, var(--accent-faint), rgba(255, 255, 255, .3)); }
+.track-row .add-btn { color: var(--accent-strong); }
+.track-row .add-btn:hover { background: var(--accent-soft); color: var(--accent-strong); }
 .track-row .idx { font-size: var(--text-sm); color: var(--ink-3); text-align: center; font-variant-numeric: tabular-nums; }
 .track-row .idx .icon { width: 15px; height: 15px; margin: 0 auto; color: var(--accent-strong); opacity: 0; }
 .track-row:hover .idx span { display: none; }

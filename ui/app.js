@@ -1130,6 +1130,8 @@ async function albumPage(item) {
     },
     songs: tracks,
     sections: tracks.length ? [{ title: "Songs", items: tracks, layout: "tracks", hideHead: true, album: item.title }] : [],
+    // Apple playlists can take new songs, so they get a suggestions row at the bottom.
+    suggest: !item.local && tracks.length ? { item, songs: tracks } : null,
     empty: tracks.length ? null : { icon: "i-disc", title: "Nothing to play", text: "This album isn't available in your storefront." },
   };
 }
@@ -1146,6 +1148,8 @@ async function playlistPage(item) {
     },
     songs: tracks,
     sections: tracks.length ? [{ title: "Songs", items: tracks, layout: "tracks", hideHead: true, album: item.title }] : [],
+    // Apple playlists can take new songs, so they get a suggestions row at the bottom.
+    suggest: !item.local && tracks.length ? { item, songs: tracks } : null,
     empty: tracks.length ? null : {
       icon: "i-music", title: "Empty playlist",
       text: item.local ? "Use Add to Playlist… on any song, album or artist." : "There's nothing in here yet.",
@@ -1722,6 +1726,54 @@ function scopeBar(active) {
   return bar;
 }
 
+// ---- suggestions for a playlist -----------------------------------------------------------------
+// Similar artists from Last.fm, their top songs on Apple Music, minus what the playlist already has. Each row
+// plays on click (preview) and the + adds it to the playlist.
+function suggestionRow(item, idx, onAdd) {
+  const row = trackRow(item, idx, idx + 1, false);
+  const heart = row.querySelector(".heart-btn");
+  if (heart) {
+    const add = el("button", "icon-btn add-btn");
+    add.type = "button";
+    add.innerHTML = icon("i-plus");
+    add.title = "Add to this playlist";
+    add.setAttribute("aria-label", "Add to this playlist");
+    add.onclick = e => { e.stopPropagation(); onAdd(item); };
+    heart.replaceWith(add);
+  }
+  return row;
+}
+
+function suggestSection({ item, songs }) {
+  const section = el("section", "section suggest-section");
+  const head = el("div", "section-head");
+  head.appendChild(el("h2", "", "Suggested for this playlist"));
+  section.appendChild(head);
+  const note = el("p", "muted small", "Finding songs like the ones here…");
+  section.appendChild(note);
+  const box = el("div", "track-list");
+  section.appendChild(box);
+
+  (async () => {
+    try {
+      const artists = [...new Set(songs.map(t => t.artist).filter(Boolean))].slice(0, 10);
+      if (!artists.length) { section.remove(); return; }
+      const exclude = songs.flatMap(t => [t.id, t.playId, t.catalogId].filter(Boolean).map(String));
+      const r = await glass.playlistSuggestions({ artists, exclude });
+      if (r?.error) throw new Error(r.error);
+      const list = (r.tracks || []).map(t => toItem(t)).filter(t => t?.kind === "song" && t.playId);
+      if (!list.length) { section.remove(); return; }
+      note.remove();
+      const add = song => addToPlaylist(song, item)
+        .then(msg => status(msg))
+        .catch(e => status("Couldn't add that song: " + (e?.message || e), true));
+      list.forEach(song => box.appendChild(suggestionRow(song, addItem(song), add)));
+    } catch { section.remove(); }
+  })();
+
+  return section;
+}
+
 function renderPage(page) {
   lastPage = page;
   items = [];
@@ -1737,6 +1789,7 @@ function renderPage(page) {
   if (page.scope) root.appendChild(scopeBar(page.scope));
 
   for (const sec of page.sections || []) renderSection(sec, root);
+  if (page.suggest) root.appendChild(suggestSection(page.suggest));
 
   const filled = (page.sections || []).some(s => s.items?.length);
   if (!filled && page.empty) root.appendChild(emptyEl(page.empty));

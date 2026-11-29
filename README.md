@@ -34,6 +34,10 @@ signed in, in your Apple Music library. Add songs, albums or artists from any ri
 playlist a song's menu offers **Remove from this playlist** (Apple playlists are rebuilt without it, since the
 API can't remove one track).
 
+A playlist page ends with **Suggested for this playlist**: songs by similar artists (from Last.fm, matched on
+Apple Music) that aren't in the playlist yet. Click one to preview it, or press its **+** to add it to the
+playlist.
+
 **Review Playlist…** (right-click a playlist, or its “…” menu) goes through it one song at a time, Tinder
 style: the cover and track on a card, and the song plays as it appears, with play/pause and a seek bar under
 the title. **←** removes it from the playlist, **→** keeps it, **Space** pauses. The header shows how far

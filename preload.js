@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld("glass", {
   lastfmSuggested: query => ipcRenderer.invoke("lastfm-suggested", query),
   spotifyImport: query => ipcRenderer.invoke("spotify-import", query),
   moodPlaylists: query => ipcRenderer.invoke("mood-playlists", query),
+  playlistSuggestions: query => ipcRenderer.invoke("playlist-suggestions", query),
   spotifyStatus: () => ipcRenderer.invoke("spotify-status"),
   setSpotifyKey: query => ipcRenderer.invoke("spotify-key", query),
   window: action => ipcRenderer.send("window", action),

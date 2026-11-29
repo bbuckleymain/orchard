@@ -35,6 +35,8 @@ large FLAC collection and an Apple Music subscription, and they do not want two 
   is made, and only when the user turns the daily toggle on.
 - Playlists are pinned inside Orchard (right-click a playlist, Pin to top). Apple's own pins are behind a
   private endpoint, so they cannot be read or written with the public token.
+- A playlist page suggests more songs like the ones in it (Last.fm similar artists, matched on Apple Music),
+  with preview on click and add-to-playlist on the + button; the playlist's own songs are excluded.
 - The Playlist Reviewer walks a playlist one song at a time, playing each as it appears, with keep and remove
   as the only decisions;
   removing is applied to the playlist immediately, so closing the reviewer keeps whatever was decided.

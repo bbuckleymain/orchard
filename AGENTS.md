@@ -39,6 +39,8 @@ step — CommonJS everywhere.
   `__NEXT_DATA__` (no credentials, first 50 tracks) or the Web API with the user's client id/secret (whole
   playlist, client-credentials token, 100 a page). Apple matching happens in
   `recommendations.matchSongs`, and the playlist is created through `amp()` in the renderer.
+- Playlist suggestions reuse `similarArtists` -> `matchArtists` -> `buildSuggestedTracks` in the main process
+  (`playlist-suggestions`); the renderer appends them as a section with a per-row + that calls `addToPlaylist`.
 - `recommendations.js` is pure Node too: Last.fm's API and Apple catalogue search. The exact list comes from
   `main.js` reading `last.fm/music/+recommended/{artists,albums}` in a hidden window on the `persist:lastfm`
   partition (the page is server-rendered and bot-challenged, so it needs a real browser and a sign-in); the
