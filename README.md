@@ -85,8 +85,9 @@ photo, cached after the first play. The current line lights up, clicking seeks, 
 The accent, tints and background come from the current cover and crossfade when the track changes. Two
 themes share that palette: **Glass** (light) and **Night** (dark glass).
 
-There are five destinations: Home, Search, Library, Local Files and Suggested. Library keeps Albums, Songs,
-Artists, Playlists, Recently Added, Recently Played, Most Played, Favorites and Radios as filters. The icon is
+There are six destinations: Home, Search, Library, Playlists, Local Files and Suggested. Library keeps Albums,
+Songs, Artists, Recently Added, Recently Played, Most Played, Favorites and Radios as filters. **Playlists**
+collects everything in one place, with pinned playlists in a section of their own at the top. The icon is
 a flat green apple with a beamed music note.
 
 ## Install

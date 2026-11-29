@@ -56,7 +56,9 @@ step — CommonJS everywhere.
 - Themes: Glass is `style.css` (`data-theme="aero"`), Night is `themes.css`; `prefs.theme` is `aero`/`night`, and a
   saved `catppuccin` migrates to `night`. Accent, tints and background are computed from the cover in `app.js` (CSS
   variables on `:root`), not fixed per theme.
-- Renderer state lives in `localStorage`: `glass.prefs`, `glass.plays`, `glass.favs`, `glass.recent`.
+- Renderer state lives in `localStorage`: `glass.prefs` (including `pinnedPlaylists`, keys `local:<id>` or
+  `apple:<id>`), `glass.plays`, `glass.favs`, `glass.recent`. Apple's pins are a private API, so pinning is
+  Orchard's own.
 
 ## Traps
 

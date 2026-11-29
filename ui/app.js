@@ -1335,8 +1335,43 @@ async function libraryPage(filter = libraryFilter) {
   return page;
 }
 
+// Pins are Orchard's own: Apple's pins sit behind a private endpoint, so they cannot be read with the
+// public token. A key is "local:<id>" or "apple:<id>", newest pin first.
+const pinnedKeys = () => (prefs.pinnedPlaylists ||= []);
+const playlistKey = item => (item.local ? "local:" : "apple:") + item.id;
+const isPinned = item => pinnedKeys().includes(playlistKey(item));
+function togglePin(item) {
+  const key = playlistKey(item);
+  prefs.pinnedPlaylists = isPinned(item) ? pinnedKeys().filter(k => k !== key) : [key, ...pinnedKeys()];
+  savePrefs();
+}
+
+async function playlistsPage() {
+  await loadLocal();
+  const mine = localPlaylists.map(localPlaylistItem);
+  let apple = [];
+  if (music?.isAuthorized) { try { apple = await libraryList("playlists"); } catch {} }
+  const all = [...mine, ...apple];
+  const pinned = pinnedKeys().map(k => all.find(i => playlistKey(i) === k)).filter(Boolean);
+  const rest = all.filter(i => !isPinned(i));
+  const sections = [];
+  if (pinned.length) sections.push({ title: "Pinned", items: pinned, layout: "covers" });
+  if (rest.length) sections.push({ title: all.length === pinned.length ? "Pinned" : "All playlists", items: rest, layout: "covers" });
+  return {
+    title: "Playlists", kicker: "Library",
+    sub: `${all.length} playlist${all.length === 1 ? "" : "s"}${pinned.length ? ` · ${pinned.length} pinned` : ""}`,
+    sections,
+    newPlaylist: true,
+    empty: {
+      icon: "i-queue", title: "No playlists yet",
+      text: "Make one with New playlist, or add songs to a new one from any right-click menu.",
+    },
+  };
+}
+
 const VIEWS = {
   home: homePage,
+  playlists: playlistsPage,
   library: async () => libraryPage(libraryFilter),
   artists: async () => { needSignIn("your artists"); return listPage("Artists", await libraryList("artists"), "artists", "From your library"); },
   albums: async () => { needSignIn("your saved albums"); return listPage("Albums", await libraryList("albums"), "covers", "Everything you've saved"); },
@@ -1541,6 +1576,11 @@ function coverCard(item, i) {
   const fab = el("span", "play-fab");
   fab.innerHTML = icon("i-play");
   cover.appendChild(fab);
+  if (item.kind === "playlist" && isPinned(item)) {
+    const pin = el("span", "pin-badge");
+    pin.innerHTML = icon("i-pin");
+    cover.appendChild(pin);
+  }
   card.appendChild(cover);
   card.appendChild(el("div", "cc-title", item.title || ""));
   const sub = item.kind === "station" ? "Station" : item.artist || "";
@@ -3401,14 +3441,15 @@ const MENU_ICONS = {
   back: "i-back", qplay: "i-play", qtop: "i-chevron-down", qup: "i-chevron-down",
   qdown: "i-chevron-down", qbottom: "i-chevron-down", qremove: "i-close",
   fetchLyrics: "i-lyrics", deletePlaylist: "i-trash", removeFromPlaylist: "i-close",
-  goAlbum: "i-disc", goArtist: "i-users", mkLocal: "i-folder", mkApple: "i-music", review: "i-spark",
+  goAlbum: "i-disc", goArtist: "i-users", mkLocal: "i-folder", mkApple: "i-music", review: "i-spark", pin: "i-pin", unpin: "i-pin",
 };
 
 function menuEntries(item) {
   if (item.local) {
     if (item.kind === "playlist") return [
       ["play", "Play"], ["shuffle", "Shuffle"], "-",
-      ["review", "Review Playlist…"], "-",
+      ["review", "Review Playlist…"],
+      [isPinned(item) ? "unpin" : "pin", isPinned(item) ? "Unpin from top" : "Pin to top"], "-",
       ["deletePlaylist", "Delete playlist"],
     ];
     if (item.kind === "song") {
@@ -3443,7 +3484,10 @@ function menuEntries(item) {
     case "album":
     case "playlist": {
       const entries = [["play", "Play"], ["shuffle", "Shuffle"], ["next", "Play Next"], ["later", "Add to Queue"], "-"];
-      if (item.kind === "playlist" && item.canEdit) entries.push(["review", "Review Playlist…"], "-");
+      if (item.kind === "playlist") {
+        if (item.canEdit) entries.push(["review", "Review Playlist…"]);
+        entries.push([isPinned(item) ? "unpin" : "pin", isPinned(item) ? "Unpin from top" : "Pin to top"], "-");
+      }
       entries.push(canAdd && ["library", "Add to Library"], signedIn && ["playlist", "Add to Playlist…"]);
       return entries;
     }
@@ -3540,6 +3584,14 @@ $("menu").addEventListener("click", async e => {
     if (m.hidden || menuItem !== item) return;
     fillMenu([["back", "‹ Back"], "-", ...(editable.length ? editable.map(p => ["topl", p.title, p.id]) : [["none", "No playlists you can edit"]])]);
     placeMenu(at.left, at.top);
+    return;
+  }
+  if (act === "pin" || act === "unpin") {
+    e.stopPropagation();
+    togglePin(item);
+    status(isPinned(item) ? `Pinned ${item.title}.` : `Unpinned ${item.title}.`);
+    if (view === "playlists") load();
+    else if (lastPage) renderPage(lastPage);      // the badge on the card follows the pin
     return;
   }
   if (act === "back") { e.stopPropagation(); fillMenu(menuEntries(item)); return; }

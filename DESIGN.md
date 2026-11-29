@@ -68,7 +68,7 @@ Body copy never goes below 12px. The 11.5px tier is for short labels only.
 
 ### Shell contract
 
-- Four destinations: **Home**, **Search**, **Library**, **Local Files**. Library filters (Albums, Songs,
+- Six destinations: **Home**, **Search**, **Library**, **Playlists**, **Local Files**, **Suggested**. Library filters (Albums, Songs,
   Artists, Playlists, Recently Added, Recently Played, Most Played, Favorites, Radios) live in the page, not
   the rail. The collapsed rail keeps one unique glyph and one specific tooltip per destination.
 - Search has three scopes: All, Apple Music, Your files. Typing two characters switches to Search and
