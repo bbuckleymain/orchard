@@ -851,8 +851,38 @@ const LIBRARY = {
 const libraryList = id => paged(LIBRARY[id].path, LIBRARY[id].params, id === "songs" ? 3000 : 1000);
 
 // Apple has no "list my favourites" call, so the library is checked in batches of fifty.
+// Apple has two separate things: the old loved/disliked rating, and the newer "favourite" (the star), which
+// lives behind /v1/me/favorites. There is no documented call that lists favourites, so this asks about the
+// library's songs in batches and keeps the ones Apple says are favourited. Songs with no catalogue id
+// (uploads) can't be asked about and fall back to the rating.
+async function favouriteSongs(all) {
+  const byCatalog = new Map(), byLibrary = new Map();
+  for (const s of all) {
+    byLibrary.set(String(s.id), s);
+    const cid = s.catalogId || (s.playId && !String(s.playId).startsWith("i.") ? s.playId : "");
+    if (cid) byCatalog.set(String(cid), s);
+  }
+  const got = new Map();
+  // Catalogue ids first; if Apple rejects those, the library ids are asked about instead.
+  const ask = async (param, ids, map) => {
+    let ok = 0, failed = 0;
+    for (let i = 0; i < ids.length; i += 50) {
+      try {
+        const r = await amp("GET", `/v1/me/favorites?ids%5B${param}%5D=${ids.slice(i, i + 50).join(",")}`);
+        ok++;
+        for (const x of r?.data || []) { const s = map.get(String(x.id)); if (s) got.set(s.id, s); }
+      } catch { if (++failed >= 2 && !ok) return false; }
+    }
+    return ok > 0;
+  };
+  // A call that is accepted but answers nothing tells us nothing, so the library ids get a turn as well.
+  const catalogOk = await ask("songs", [...byCatalog.keys()], byCatalog);
+  if (!catalogOk || !got.size) await ask("library-songs", [...byLibrary.keys()], byLibrary);
+  return [...got.values()];
+}
+
 async function favourites(kind) {
-  const all = kind === "songs" ? (await libraryList("songs")).slice(0, 1000) : await libraryList("albums");
+  const all = kind === "songs" ? (await libraryList("songs")).slice(0, 3000) : await libraryList("albums");
   const on = new Set();
   for (let i = 0; i < all.length; i += 50) {
     try {
@@ -860,7 +890,12 @@ async function favourites(kind) {
       for (const x of r?.data || []) if (x.attributes?.value === 1) on.add(x.id);
     } catch {}
   }
-  return all.filter(x => on.has(x.id));
+  const loved = all.filter(x => on.has(x.id));
+  if (kind !== "songs") return loved;
+  let starred = [];
+  try { starred = await favouriteSongs(all); } catch {}
+  const seen = new Set(loved.map(x => x.id));
+  return [...loved, ...starred.filter(x => !seen.has(x.id))];
 }
 
 // The songs inside an album, playlist or artist, for playing, queueing and adding to playlists.
@@ -2515,7 +2550,7 @@ $("moodMake").onclick = async () => {
       ...apple.map(t => ({ id: String(t.id), title: t.title || "", artist: t.artist || "", local: false })),
       ...mine.map(t => ({ id: t.id, title: t.title || "", artist: t.artist || "", local: true })),
     ];
-    if (!tracks.length) throw new Error("there are no favourites yet");
+    if (!tracks.length) throw new Error("no favourites found — Apple's star and the old loved rating are both checked, and only songs in your library can be read");
     note.textContent = `Sorting ${tracks.length} favourites by their artists' tags…`;
     const r = await glass.moodPlaylists({ tracks });
     if (r?.error) throw new Error(r.error);

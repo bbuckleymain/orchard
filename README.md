@@ -41,7 +41,7 @@ through you are and the end screen counts what you kept and removed. Local playl
 playlists are rebuilt once at the end, because Apple's API doesn't let an app remove a track from one.
 
 **Mood playlists** (Settings) sorts your favourites into **Sad**, **Happy**, **Angry** and **Hyper** using
-the Last.fm tags of the artists you have favourited, and makes the four playlists — Apple Music ones for Apple
+the Last.fm tags of the artists you have favourited (Apple's star and the older loved rating are both read), and makes the four playlists — Apple Music ones for Apple
 songs, local ones for your files. Songs that don't clearly fit are left out rather than filed wrongly, and a
 name that already exists is skipped.
 
