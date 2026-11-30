@@ -485,6 +485,9 @@ const sortTracks = tracks => tracks.sort((a, b) =>
   (a.disc || 1) - (b.disc || 1) || (a.track || 0) - (b.track || 0) ||
   (a.title || "").localeCompare(b.title || "", undefined, { sensitivity: "base" }));
 
+// Lets timers, IPC and painting run between batches of file reads.
+const yieldToLoop = () => new Promise(resolve => setImmediate(resolve));
+
 class LocalLibrary {
   constructor(dir) {
     this.dir = dir;

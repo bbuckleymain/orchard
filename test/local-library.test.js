@@ -439,3 +439,11 @@ test("owns: a symlink inside a library folder can't lead out of it", () => {
   lib.state.roots = [{ path: music, kind: "folder" }];
   assert.ok(!lib.owns(path.join(music, "link.jpg")));
 });
+
+test("scan: a folder of more than 20 files scans to the end", async () => {
+  const data = tmp(), music = tmp();
+  for (let i = 0; i < 45; i++) fs.writeFileSync(path.join(music, `t${String(i).padStart(2, "0")}.wav`), Buffer.alloc(64));
+  const lib = new LocalLibrary(data);
+  const state = await lib.addPaths([music]);
+  assert.equal(state.tracks.length, 45);
+});
