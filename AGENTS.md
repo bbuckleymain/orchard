@@ -20,6 +20,8 @@ step — CommonJS everywhere.
   path>` streams local audio and covers with Range support; `isMedia` gates it by extension.
 - `preload.js` is the only renderer→main boundary (`window.glass.*`). Add an IPC handler in `main.js` and expose it
   there; the renderer never gets Node.
+- UI settings (prefs, plays, favourites, playlists) go through `kvGet`/`kvSet` in `app.js` to `ui-store.json` in userData
+  (via `glass.storeGet/storeSet`), not `localStorage`: that is tied to the origin's port. Old localStorage is migrated on first read.
 - `ui/index.html` loads `lyrics.js` → `queue.js` → `app.js`, then MusicKit from Apple's CDN async. `app.js` executes
   before MusicKit exists: never touch `window.MusicKit` at top level; it waits for `musickitloaded`. `music` stays
   null until `start()` resolves, so Apple paths must tolerate it.

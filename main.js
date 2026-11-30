@@ -37,6 +37,32 @@ function saveAccount(acc) {
   fs.writeFileSync(store, safeStorage.encryptString(JSON.stringify(acc)), { mode: 0o600 });
 }
 
+// ---- the UI's own settings (prefs, play counts, favourites, playlists) ----
+// Kept in a file rather than the page's localStorage, which belongs to one http://127.0.0.1:<port> origin: a different
+// port, or a cleared profile, made every setting vanish. The renderer reads synchronously at start-up.
+const uiStorePath = path.join(app.getPath("userData"), "ui-store.json");
+let uiStore = null, uiStoreTimer = null;
+function loadUiStore() {
+  if (uiStore) return uiStore;
+  try { uiStore = JSON.parse(fs.readFileSync(uiStorePath, "utf8")) || {}; } catch { uiStore = {}; }
+  return uiStore;
+}
+function flushUiStore() {
+  clearTimeout(uiStoreTimer); uiStoreTimer = null;
+  if (!uiStore) return;
+  try {
+    fs.mkdirSync(path.dirname(uiStorePath), { recursive: true });
+    fs.writeFileSync(uiStorePath + ".tmp", JSON.stringify(uiStore));
+    fs.renameSync(uiStorePath + ".tmp", uiStorePath);
+  } catch (e) { console.warn("[Orchard] Could not save settings:", e.message); }
+}
+ipcMain.on("ui-store-get", (e, key) => { e.returnValue = loadUiStore()[String(key)]; });
+ipcMain.on("ui-store-set", (_e, key, value) => {
+  loadUiStore()[String(key)] = value;
+  if (!uiStoreTimer) uiStoreTimer = setTimeout(flushUiStore, 500);
+});
+app.on("before-quit", flushUiStore);
+
 // ---- developer token: read from the music.apple.com web player, like GlassPlayer does for SoundCloud ----
 let devToken = null;
 async function token(refresh = false) {
@@ -733,14 +759,15 @@ ipcMain.on("window", (_e, action) => {
 if (process.platform === "win32") app.setAppUserModelId("io.github.bbuckleymain.orchard");
 
 // One Orchard at a time: two copies sharing a profile can corrupt it, and Apple only streams to one at once.
-if (!app.requestSingleInstanceLock()) app.quit();
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
 app.on("second-instance", () => {
   if (!win) return;
   if (win.isMinimized()) win.restore();
   win.show(); win.focus();
 });
 
-app.whenReady().then(async () => {
+if (gotLock) app.whenReady().then(async () => {
   // Like Cider, the player's requests to Apple carry music.apple.com as their origin.
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ["https://*.apple.com/*"] }, (d, cb) => {
     if (win && d.webContentsId === win.webContents.id) {
