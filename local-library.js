@@ -294,6 +294,16 @@ function normalizeTags(tags, file) {
   };
 }
 
+async function readHeadAsync(file, max = 8 * 1024 * 1024) {
+  const fh = await fs.promises.open(file, "r");
+  try {
+    const size = (await fh.stat()).size, n = Math.min(size, max);
+    const buf = Buffer.alloc(n);
+    await fh.read(buf, 0, n, 0);
+    return buf;
+  } finally { await fh.close(); }
+}
+
 function readHead(file, max = 8 * 1024 * 1024) {
   const fd = fs.openSync(file, "r");
   try {
@@ -315,7 +325,7 @@ function saveCover(coverDir, id, cover) {
   } catch { return ""; }
 }
 
-function readTrack(file, coverDir, cached) {
+function readTrack(file, coverDir, cached, preread) {
   let stat;
   try { stat = fs.statSync(file); } catch { return null; }
   if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size && cached.track) return cached.track;
@@ -325,7 +335,7 @@ function readTrack(file, coverDir, cached) {
   try {
     // FLAC, ID3 and RIFF keep their metadata at the front, so a head read is enough even for
     // very large files. MP4 can put its moov atom at the end, so those are read whole.
-    const buf = ext === ".m4a" || ext === ".mp4" || ext === ".aac" ? fs.readFileSync(file) : readHead(file);
+    const buf = preread || (ext === ".m4a" || ext === ".mp4" || ext === ".aac" ? fs.readFileSync(file) : readHead(file));
     if (ext === ".flac") parsed = parseFlac(buf);
     else if (ext === ".mp3") {
       const id3 = parseId3(buf);
@@ -479,6 +489,24 @@ function walk(target, out, depth = 0) {
   }
 }
 
+// The same walk without holding the main process: Orchard's window, IPC and media keys all run on it.
+async function walkAsync(target, out, depth = 0) {
+  if (depth > MAX_DEPTH) return;
+  let stat;
+  try { stat = await fs.promises.stat(target); } catch { return; }
+  if (stat.isFile()) { if (isAudio(target)) out.push(target); return; }
+  if (!stat.isDirectory()) return;
+  let entries;
+  try { entries = await fs.promises.readdir(target, { withFileTypes: true }); } catch { return; }
+  for (const entry of entries) {
+    if (entry.name.startsWith(".") || SKIP_DIRS.has(entry.name)) continue;
+    const child = path.join(target, entry.name);
+    if (entry.isSymbolicLink()) continue;
+    if (entry.isDirectory()) await walkAsync(child, out, depth + 1);
+    else if (entry.isFile() && isAudio(child)) out.push(child);
+  }
+}
+
 const sortTracks = tracks => tracks.sort((a, b) =>
   (a.albumArtist || "").localeCompare(b.albumArtist || "", undefined, { sensitivity: "base" }) ||
   (a.album || "").localeCompare(b.album || "", undefined, { sensitivity: "base" }) ||
@@ -578,24 +606,32 @@ class LocalLibrary {
     const files = [];
     for (const root of roots) {
       const found = [];
-      await walk(root.path, found);
+      await walkAsync(root.path, found);
       for (const f of found) if (!excluded.has(f)) files.push(f);
     }
     const unique = [...new Set(files.map(f => path.resolve(f)))];
     const tracks = [];
     let done = 0;
+    let sliceStart = Date.now();
     for (const file of unique) {
       let stat;
-      try { stat = fs.statSync(file); } catch { done++; continue; }
+      try { stat = await fs.promises.stat(file); } catch { done++; continue; }
       const cached = this.cache[file];
-      const track = readTrack(file, this.coverDir, cached);
+      const fresh = !(cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size && cached.track);
+      // The file reads (MP4 whole, the rest their first few MB) happen off the main thread; only the parse is synchronous.
+      let preread;
+      if (fresh) {
+        try { preread = /\.(m4a|mp4|aac)$/i.test(file) ? await fs.promises.readFile(file) : await readHeadAsync(file); } catch {}
+      }
+      const track = readTrack(file, this.coverDir, cached, preread);
       if (track) {
         tracks.push(track);
         this.cache[file] = { mtimeMs: stat.mtimeMs, size: stat.size, track };
       }
       done++;
       if (onProgress && (done % 10 === 0 || done === unique.length)) onProgress({ done, total: unique.length, file });
-      if (done % 20 === 0) await yieldToLoop();     // keep the window answering while a big folder is read
+      // Yield on elapsed time, not a file count: a batch of big files used to hold the process for seconds.
+      if (Date.now() - sliceStart > 8) { await yieldToLoop(); sliceStart = Date.now(); }
     }
     sortTracks(tracks);
     this.state.tracks = tracks;
