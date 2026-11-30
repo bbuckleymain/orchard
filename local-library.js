@@ -638,6 +638,26 @@ class LocalLibrary {
     return this.get();
   }
 
+  // Whether a file belongs to the library: a track, a cover next to one, an extracted cover, or anything under
+  // a folder that was added. The media server uses this so it never hands out files outside the library.
+  // Symlinks are resolved first, so a link inside a library folder can't lead out of it.
+  owns(file) {
+    if (typeof file !== "string" || !file || file.includes("\0")) return false;
+    let abs;
+    try { abs = fs.realpathSync(path.resolve(file)); } catch { return false; }
+    const inside = (dir, f) => f === dir || f.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
+    if (inside(this.coverDir, abs)) return true;
+    const real = f => { try { return fs.realpathSync(f); } catch { return f; } };
+    if (this.state.roots.some(r => inside(r.path, abs) || inside(real(r.path), abs))) return true;
+    if (this._ownedFor !== this.state.tracks) {
+      this._ownedFor = this.state.tracks;
+      this._ownedDirs = new Set(this.state.tracks.map(t => path.dirname(t.path)));
+    }
+    const plain = path.resolve(file);
+    return this._ownedDirs.has(path.dirname(abs)) || this._ownedDirs.has(path.dirname(plain))
+      || this.state.tracks.some(t => t.path === abs || t.path === plain);
+  }
+
   lyricsFor(file) {
     const dir = path.dirname(file), base = path.basename(file, path.extname(file));
     for (const name of [base + ".lrc", base + ".LRC", base + ".Lrc"]) {

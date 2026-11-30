@@ -577,7 +577,8 @@ function playLocalAt(i) {
   if (music?.isPlaying) music.pause();
   countPlay(t);
   localAudio.src = t.src;
-  localAudio.play().catch(e => status(`Couldn't play ${t.title}: ${e?.message || e}`, true));
+  // Skipping quickly aborts the previous play(); that rejection is expected and not worth a message.
+  localAudio.play().catch(e => { if (e?.name !== "AbortError") status(`Couldn't play ${t.title}: ${e?.message || e}`, true); });
   ensureEQ();
   setItem();
   setPlayingUI();
@@ -628,9 +629,23 @@ localAudio.addEventListener("pause", () => { if (localItem()) { setPlayingUI(); 
 localAudio.addEventListener("timeupdate", () => { if (localItem()) syncTime(); });
 localAudio.addEventListener("durationchange", () => { if (localItem()) syncTime(); });
 localAudio.addEventListener("ended", () => { if (localItem()) localNext(true); });
+// A file that won't play (moved, deleted, unreadable, an unsupported codec) is skipped so the queue keeps going,
+// but never more times in a row than the queue is long, or a queue of dead files would spin forever.
+let localFailures = 0;
+localAudio.addEventListener("playing", () => { localFailures = 0; });
 localAudio.addEventListener("error", () => {
   const t = localItem();
-  if (t) status(`Couldn't play ${t.title}. The file may have moved.`, true);
+  if (!t) return;
+  const code = localAudio.error?.code;
+  const why = code === 3 ? "it couldn't be decoded" : code === 4 ? "the file is missing or in an unsupported format" : "it couldn't be read";
+  localFailures++;
+  const more = localIndex + 1 < localQueue.length || localRepeat === 2;
+  if (localFailures < localQueue.length && more) {
+    status(`Skipped ${t.title}: ${why}.`, true);
+    localNext(false);
+    return;
+  }
+  status(`Couldn't play ${t.title}: ${why}.`, true);
   setPlayingUI();
   report();
 });

@@ -67,7 +67,7 @@ const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascrip
 function serveMedia(req, res) {
   let file;
   try { file = new URL(req.url, "http://127.0.0.1").searchParams.get("path"); } catch { res.writeHead(400).end(); return; }
-  if (!file || !isMedia(file)) { res.writeHead(403).end(); return; }
+  if (!file || !isMedia(file) || !localLib?.owns(file)) { res.writeHead(403).end(); return; }
   let stat;
   try { stat = fs.statSync(file); } catch { res.writeHead(404).end(); return; }
   if (!stat.isFile()) { res.writeHead(404).end(); return; }
@@ -90,18 +90,23 @@ function serveMedia(req, res) {
       return;
     }
   }
-  res.writeHead(200, { "Content-Length": stat.size, "Content-Type": type, "Accept-Ranges": "bytes", "Cache-Control": cache });
+  res.writeHead(200, { "Content-Length": stat.size, "Content-Type": type, "Accept-Ranges": "bytes", "Cache-Control": cache,
+    "Last-Modified": stat.mtime.toUTCString() });
   if (req.method === "HEAD") res.end(); else fs.createReadStream(file).pipe(res);
 }
 
 function serve() {
   const root = path.join(__dirname, "ui");
   const server = http.createServer((req, res) => {
+    // Only Orchard's own window talks to this server. A web page in a browser, or a DNS-rebinding trick, would
+    // arrive with some other Host, so it gets nothing.
+    const host = req.headers.host || "";
+    if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) { res.writeHead(403).end(); return; }
     if (req.url.startsWith("/media?")) { serveMedia(req, res); return; }
     let file;
     try { file = path.join(root, path.normalize(decodeURIComponent(req.url.split("?")[0])).replace(/^(\.\.[/\\])+/, "")); }
     catch { res.writeHead(400).end(); return; }   // a malformed %-escape or null byte
-    if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
+    if (file !== root && !file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
     fs.readFile(file.endsWith(path.sep) ? path.join(file, "index.html") : file, (err, data) => {
       if (err) { res.writeHead(404).end(); return; }
       res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream" }).end(data);
@@ -585,8 +590,8 @@ ipcMain.handle("local-rescan", async e => {
 ipcMain.handle("local-remove-root", (_e, p) => localLib?.removeRoot(p) || null);
 ipcMain.handle("local-remove-track", (_e, p) => localLib?.removeTrack(p) || null);
 ipcMain.handle("local-clear", () => localLib?.clear() || null);
-ipcMain.handle("local-lyrics", (_e, p) => localLib?.lyricsFor(p) || "");
-ipcMain.handle("local-reveal", (_e, p) => { if (p) shell.showItemInFolder(p); });
+ipcMain.handle("local-lyrics", (_e, p) => (localLib?.owns(p) ? localLib.lyricsFor(p) : "") || "");
+ipcMain.handle("local-reveal", (_e, p) => { if (localLib?.owns(p)) shell.showItemInFolder(p); });
 
 // ---- lyrics: LRCLIB after a scan, embedded into FLAC, a sidecar for the rest --------------------
 const SYNCED = /\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/;
