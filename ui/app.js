@@ -23,8 +23,20 @@ const shuffled = list => {
 };
 
 // ---- preferences ------------------------------------------------------------------------------
-const prefs = (() => { try { return JSON.parse(localStorage.getItem("glass.prefs")) || {}; } catch { return {}; } })();
-const savePrefs = () => { try { localStorage.setItem("glass.prefs", JSON.stringify(prefs)); } catch {} };
+// Settings live in a file in the profile (see main.js), not in localStorage, so they don't depend on the port.
+// Anything still in this origin's localStorage from before is carried over the first time it's read.
+const kvGet = (key, fallback) => {
+  try {
+    const stored = glass.storeGet(key);
+    if (stored !== undefined && stored !== null) return stored;
+    const old = JSON.parse(localStorage.getItem(key));
+    if (old !== null && old !== undefined) { glass.storeSet(key, old); return old; }
+  } catch {}
+  return fallback;
+};
+const kvSet = (key, value) => { try { glass.storeSet(key, value); } catch {} };
+const prefs = kvGet("glass.prefs", {}) || {};
+const savePrefs = () => kvSet("glass.prefs", prefs);
 prefs.rememberVolume ??= true;
 prefs.wordSync ??= true;
 prefs.nudge ??= 0;
@@ -577,7 +589,8 @@ function playLocalAt(i) {
   if (music?.isPlaying) music.pause();
   countPlay(t);
   localAudio.src = t.src;
-  localAudio.play().catch(e => status(`Couldn't play ${t.title}: ${e?.message || e}`, true));
+  // Skipping quickly aborts the previous play(); that rejection is expected and not worth a message.
+  localAudio.play().catch(e => { if (e?.name !== "AbortError") status(`Couldn't play ${t.title}: ${e?.message || e}`, true); });
   ensureEQ();
   setItem();
   setPlayingUI();
@@ -628,9 +641,23 @@ localAudio.addEventListener("pause", () => { if (localItem()) { setPlayingUI(); 
 localAudio.addEventListener("timeupdate", () => { if (localItem()) syncTime(); });
 localAudio.addEventListener("durationchange", () => { if (localItem()) syncTime(); });
 localAudio.addEventListener("ended", () => { if (localItem()) localNext(true); });
+// A file that won't play (moved, deleted, unreadable, an unsupported codec) is skipped so the queue keeps going,
+// but never more times in a row than the queue is long, or a queue of dead files would spin forever.
+let localFailures = 0;
+localAudio.addEventListener("playing", () => { localFailures = 0; });
 localAudio.addEventListener("error", () => {
   const t = localItem();
-  if (t) status(`Couldn't play ${t.title}. The file may have moved.`, true);
+  if (!t) return;
+  const code = localAudio.error?.code;
+  const why = code === 3 ? "it couldn't be decoded" : code === 4 ? "the file is missing or in an unsupported format" : "it couldn't be read";
+  localFailures++;
+  const more = localIndex + 1 < localQueue.length || localRepeat === 2;
+  if (localFailures < localQueue.length && more) {
+    status(`Skipped ${t.title}: ${why}.`, true);
+    localNext(false);
+    return;
+  }
+  status(`Couldn't play ${t.title}: ${why}.`, true);
   setPlayingUI();
   report();
 });
@@ -1938,17 +1965,17 @@ $("backBtn").onclick = back;
 // ---- local library -----------------------------------------------------------------------------
 let local = { roots: [], tracks: [], albums: [], artists: [] };
 let localLoaded = false;
-const plays = (() => { try { return JSON.parse(localStorage.getItem("glass.plays")) || {}; } catch { return {}; } })();
-const savePlays = () => { try { localStorage.setItem("glass.plays", JSON.stringify(plays)); } catch {} };
-let recentIds = (() => { try { return JSON.parse(localStorage.getItem("glass.recent")) || []; } catch { return []; } })();
-const saveRecent = () => { try { localStorage.setItem("glass.recent", JSON.stringify(recentIds)); } catch {} };
-const localFavs = new Set((() => { try { return JSON.parse(localStorage.getItem("glass.favs")) || []; } catch { return []; } })());
-const saveFavs = () => { try { localStorage.setItem("glass.favs", JSON.stringify([...localFavs])); } catch {} };
+const plays = kvGet("glass.plays", {});
+const savePlays = () => { kvSet("glass.plays", plays); };
+let recentIds = kvGet("glass.recent", []);
+const saveRecent = () => { kvSet("glass.recent", recentIds); };
+const localFavs = new Set(kvGet("glass.favs", []));
+const saveFavs = () => { kvSet("glass.favs", [...localFavs]); };
 const appleFavs = new Set();
 
 // ---- playlists built by hand (local files) ------------------------------------------------------
-let localPlaylists = (() => { try { return JSON.parse(localStorage.getItem("glass.playlists")) || []; } catch { return []; } })();
-const saveLocalPlaylists = () => { try { localStorage.setItem("glass.playlists", JSON.stringify(localPlaylists)); } catch {} };
+let localPlaylists = kvGet("glass.playlists", []);
+const saveLocalPlaylists = () => { kvSet("glass.playlists", localPlaylists); };
 let currentPlaylist = null;          // the local playlist being shown, for "Remove from this playlist"
 let currentPlaylistItem = null;      // the playlist page being shown, local or Apple
 

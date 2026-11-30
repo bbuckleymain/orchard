@@ -408,3 +408,42 @@ test("the lyrics cache survives a reload", () => {
   const again = new LocalLibrary(path.join(dir, "library"));
   assert.deepEqual(again.lyricsInfo("/music/a.flac"), { mtimeMs: 1, done: true, synced: true });
 });
+
+// ---- what the media server may hand out ----------------------------------------------------------
+test("owns: library folders, tracks and sibling covers yes; anything else no", () => {
+  const data = tmp(), music = tmp(), other = tmp();
+  fs.writeFileSync(path.join(music, "a.flac"), "x");
+  fs.writeFileSync(path.join(music, "cover.jpg"), "x");
+  fs.writeFileSync(path.join(other, "secret.png"), "x");
+  fs.writeFileSync(path.join(other, "lone.flac"), "x");
+  const lib = new LocalLibrary(data);
+  lib.state.roots = [{ path: music, kind: "folder" }];
+  lib.state.tracks = [{ path: path.join(other, "lone.flac") }];
+  assert.ok(lib.owns(path.join(music, "a.flac")));
+  assert.ok(lib.owns(path.join(music, "cover.jpg")));
+  assert.ok(lib.owns(path.join(other, "lone.flac")));
+  assert.ok(lib.owns(path.join(other, "secret.png")), "a cover beside an individually added track is allowed");
+  const elsewhere = tmp();
+  fs.writeFileSync(path.join(elsewhere, "photo.jpg"), "x");
+  assert.ok(!lib.owns(path.join(elsewhere, "photo.jpg")));
+  assert.ok(!lib.owns(path.join(music, "missing.flac")));
+  assert.ok(!lib.owns(""));
+  assert.ok(!lib.owns(path.join(music, "..", path.basename(elsewhere), "photo.jpg")));
+});
+
+test("owns: a symlink inside a library folder can't lead out of it", () => {
+  const data = tmp(), music = tmp(), outside = tmp();
+  fs.writeFileSync(path.join(outside, "photo.jpg"), "x");
+  fs.symlinkSync(path.join(outside, "photo.jpg"), path.join(music, "link.jpg"));
+  const lib = new LocalLibrary(data);
+  lib.state.roots = [{ path: music, kind: "folder" }];
+  assert.ok(!lib.owns(path.join(music, "link.jpg")));
+});
+
+test("scan: a folder of more than 20 files scans to the end", async () => {
+  const data = tmp(), music = tmp();
+  for (let i = 0; i < 45; i++) fs.writeFileSync(path.join(music, `t${String(i).padStart(2, "0")}.wav`), Buffer.alloc(64));
+  const lib = new LocalLibrary(data);
+  const state = await lib.addPaths([music]);
+  assert.equal(state.tracks.length, 45);
+});

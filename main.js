@@ -37,6 +37,32 @@ function saveAccount(acc) {
   fs.writeFileSync(store, safeStorage.encryptString(JSON.stringify(acc)), { mode: 0o600 });
 }
 
+// ---- the UI's own settings (prefs, play counts, favourites, playlists) ----
+// Kept in a file rather than the page's localStorage, which belongs to one http://127.0.0.1:<port> origin: a different
+// port, or a cleared profile, made every setting vanish. The renderer reads synchronously at start-up.
+const uiStorePath = path.join(app.getPath("userData"), "ui-store.json");
+let uiStore = null, uiStoreTimer = null;
+function loadUiStore() {
+  if (uiStore) return uiStore;
+  try { uiStore = JSON.parse(fs.readFileSync(uiStorePath, "utf8")) || {}; } catch { uiStore = {}; }
+  return uiStore;
+}
+function flushUiStore() {
+  clearTimeout(uiStoreTimer); uiStoreTimer = null;
+  if (!uiStore) return;
+  try {
+    fs.mkdirSync(path.dirname(uiStorePath), { recursive: true });
+    fs.writeFileSync(uiStorePath + ".tmp", JSON.stringify(uiStore));
+    fs.renameSync(uiStorePath + ".tmp", uiStorePath);
+  } catch (e) { console.warn("[Orchard] Could not save settings:", e.message); }
+}
+ipcMain.on("ui-store-get", (e, key) => { e.returnValue = loadUiStore()[String(key)]; });
+ipcMain.on("ui-store-set", (_e, key, value) => {
+  loadUiStore()[String(key)] = value;
+  if (!uiStoreTimer) uiStoreTimer = setTimeout(flushUiStore, 500);
+});
+app.on("before-quit", flushUiStore);
+
 // ---- developer token: read from the music.apple.com web player, like GlassPlayer does for SoundCloud ----
 let devToken = null;
 async function token(refresh = false) {
@@ -67,7 +93,7 @@ const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascrip
 function serveMedia(req, res) {
   let file;
   try { file = new URL(req.url, "http://127.0.0.1").searchParams.get("path"); } catch { res.writeHead(400).end(); return; }
-  if (!file || !isMedia(file)) { res.writeHead(403).end(); return; }
+  if (!file || !isMedia(file) || !localLib?.owns(file)) { res.writeHead(403).end(); return; }
   let stat;
   try { stat = fs.statSync(file); } catch { res.writeHead(404).end(); return; }
   if (!stat.isFile()) { res.writeHead(404).end(); return; }
@@ -90,18 +116,23 @@ function serveMedia(req, res) {
       return;
     }
   }
-  res.writeHead(200, { "Content-Length": stat.size, "Content-Type": type, "Accept-Ranges": "bytes", "Cache-Control": cache });
+  res.writeHead(200, { "Content-Length": stat.size, "Content-Type": type, "Accept-Ranges": "bytes", "Cache-Control": cache,
+    "Last-Modified": stat.mtime.toUTCString() });
   if (req.method === "HEAD") res.end(); else fs.createReadStream(file).pipe(res);
 }
 
 function serve() {
   const root = path.join(__dirname, "ui");
   const server = http.createServer((req, res) => {
+    // Only Orchard's own window talks to this server. A web page in a browser, or a DNS-rebinding trick, would
+    // arrive with some other Host, so it gets nothing.
+    const host = req.headers.host || "";
+    if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) { res.writeHead(403).end(); return; }
     if (req.url.startsWith("/media?")) { serveMedia(req, res); return; }
     let file;
     try { file = path.join(root, path.normalize(decodeURIComponent(req.url.split("?")[0])).replace(/^(\.\.[/\\])+/, "")); }
     catch { res.writeHead(400).end(); return; }   // a malformed %-escape or null byte
-    if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
+    if (file !== root && !file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
     fs.readFile(file.endsWith(path.sep) ? path.join(file, "index.html") : file, (err, data) => {
       if (err) { res.writeHead(404).end(); return; }
       res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream" }).end(data);
@@ -585,8 +616,8 @@ ipcMain.handle("local-rescan", async e => {
 ipcMain.handle("local-remove-root", (_e, p) => localLib?.removeRoot(p) || null);
 ipcMain.handle("local-remove-track", (_e, p) => localLib?.removeTrack(p) || null);
 ipcMain.handle("local-clear", () => localLib?.clear() || null);
-ipcMain.handle("local-lyrics", (_e, p) => localLib?.lyricsFor(p) || "");
-ipcMain.handle("local-reveal", (_e, p) => { if (p) shell.showItemInFolder(p); });
+ipcMain.handle("local-lyrics", (_e, p) => (localLib?.owns(p) ? localLib.lyricsFor(p) : "") || "");
+ipcMain.handle("local-reveal", (_e, p) => { if (localLib?.owns(p)) shell.showItemInFolder(p); });
 
 // ---- lyrics: LRCLIB after a scan, embedded into FLAC, a sidecar for the rest --------------------
 const SYNCED = /\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/;
@@ -728,14 +759,15 @@ ipcMain.on("window", (_e, action) => {
 if (process.platform === "win32") app.setAppUserModelId("io.github.bbuckleymain.orchard");
 
 // One Orchard at a time: two copies sharing a profile can corrupt it, and Apple only streams to one at once.
-if (!app.requestSingleInstanceLock()) app.quit();
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
 app.on("second-instance", () => {
   if (!win) return;
   if (win.isMinimized()) win.restore();
   win.show(); win.focus();
 });
 
-app.whenReady().then(async () => {
+if (gotLock) app.whenReady().then(async () => {
   // Like Cider, the player's requests to Apple carry music.apple.com as their origin.
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ["https://*.apple.com/*"] }, (d, cb) => {
     if (win && d.webContentsId === win.webContents.id) {

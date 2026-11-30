@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld("glass", {
   playlistSuggestions: query => ipcRenderer.invoke("playlist-suggestions", query),
   spotifyStatus: () => ipcRenderer.invoke("spotify-status"),
   setSpotifyKey: query => ipcRenderer.invoke("spotify-key", query),
+  storeGet: key => ipcRenderer.sendSync("ui-store-get", key),
+  storeSet: (key, value) => ipcRenderer.send("ui-store-set", key, value),
   window: action => ipcRenderer.send("window", action),
   mprisState: state => ipcRenderer.send("mpris-state", state),
   onMpris: cb => ipcRenderer.on("mpris", (_e, msg) => cb(msg)),
